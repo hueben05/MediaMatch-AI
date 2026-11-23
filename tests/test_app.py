@@ -8,6 +8,18 @@ def test_correct_input():
     data = response.get_json()
     assert "recommendation" in data
 
+def test_invalid_similarity_method():
+    response = client.post("/recommend", json={"liked_titles": ["Naruto", "Death Note"], "similarity_method": "random"})
+    assert response.status_code == 400
+    data = response.get_json()
+    assert data == {"error": "Invalid similarity method"}
+
+def test_semantic_input():
+    response = client.post("/recommend", json={"liked_titles": ["Naruto", "Death Note"], "similarity_method": "semantic"})
+    assert response.status_code == 200
+    data = response.get_json()
+    assert "recommendation" in data
+
 def test_missing_liked_titles():
     response = client.post("/recommend", json={})
     assert response.status_code == 400

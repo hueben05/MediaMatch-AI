@@ -1,4 +1,9 @@
-from src.recommend import genre_similarity, recommend_anime, title_similarity
+from src.recommend import (
+    genre_similarity,
+    recommend_anime,
+    recommend_from_likes,
+    title_similarity,
+)
 
 
 def test_similarity():
@@ -39,3 +44,20 @@ def test_genre_similarity_identical():
     genre2 = "Action, Fantasy"
     similarity = genre_similarity(genre1, genre2)
     assert similarity == 1.0
+
+def test_semantic_franchise_filter():
+    results = recommend_from_likes(liked_titles=["Naruto", "Death Note"], similarity_method="semantic")
+    assert len(results) == 5
+    for anime_dict in results:
+        assert "naruto" not in anime_dict["title"].lower()
+        assert "death note" not in anime_dict["title"].lower()
+
+def test_tfidf_still_works():
+    results = recommend_from_likes(liked_titles=["Naruto","Death Note"], similarity_method="tfidf")
+    assert len(results) == 5
+
+def test_semantic_code_geass_filter():
+    results = recommend_from_likes(liked_titles=["Death Note", "Code Geass: Hangyaku no Lelouch"], similarity_method="semantic")
+    assert len(results) == 5
+    for anime_dict in results:
+        assert "code geass" not in anime_dict["title"].lower()

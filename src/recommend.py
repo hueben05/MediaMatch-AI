@@ -100,7 +100,7 @@ def recommend_anime(title):
 
         recommendation_data = {
             "title": display_title,
-            "similarity": round(combined_scores[index], 3),
+            "similarity": float(round(combined_scores[index], 3)),
             "score": anime_score,
             "type": anime_type,
             "episodes": anime_episodes,
@@ -124,7 +124,7 @@ def recommend_anime(title):
     return recommendations
 
 
-def recommend_from_likes(liked_titles):
+def recommend_from_likes(liked_titles, similarity_method="tfidf"):
     liked_indices = []
 
     for title in liked_titles:
@@ -137,8 +137,33 @@ def recommend_from_likes(liked_titles):
         anime_index = matches.index[0]
         liked_indices.append(anime_index)
 
-    combined_profile_taste = np.asarray(anime_vectors[liked_indices].mean(axis=0))
-    similarities = cosine_similarity(combined_profile_taste, anime_vectors).flatten()
+
+    if similarity_method == "tfidf":
+        combined_profile_taste = np.asarray(
+            anime_vectors[liked_indices].mean(axis=0)
+        )
+        similarities = cosine_similarity(
+            combined_profile_taste, anime_vectors
+        ).flatten()
+
+    elif similarity_method == "semantic":
+        semantic_vectors = np.load(
+            "data/cleaned/bge_embeddings.npy", mmap_mode="r"
+        )
+
+        if semantic_vectors.shape != (len(df), 384):
+            raise ValueError("BGE embeddings do not match the dataset")
+
+        combined_profile_taste = semantic_vectors[
+            liked_indices
+        ].mean(axis=0).reshape(1, -1)
+
+        similarities = cosine_similarity(
+            combined_profile_taste, semantic_vectors
+        ).flatten()
+
+    else:
+        raise ValueError("Unknown similarity method")
 
     genre_counts = {}
 
@@ -191,6 +216,16 @@ def recommend_from_likes(liked_titles):
             continue
 
         candidate_title = df.iloc[index]["title"]
+
+        same_franchise = False
+
+        for title in liked_titles:
+            if title.lower() in candidate_title.lower() or title_similarity(title, candidate_title) >= 30:
+                same_franchise = True
+                break
+        if same_franchise == True:
+            continue
+
         eng_title = df.iloc[index]["titleEn"]
 
         if pd.isna(eng_title):
@@ -204,7 +239,7 @@ def recommend_from_likes(liked_titles):
 
         recommendation_data = {
             "title": display_title,
-            "similarity": round(combined_scores[index], 3),
+            "similarity": float(round(combined_scores[index], 3)),
             "score": anime_score,
             "type": anime_type,
             "episodes": anime_episodes,
