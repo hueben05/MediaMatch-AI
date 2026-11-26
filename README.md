@@ -7,7 +7,7 @@ The long-term goal is to build a personalized anime discovery application that r
 
 ## Current Pipeline
 
-Raw CSV → Pandas Cleaning → Cleaned CSV → SQLite/SQL → TF-IDF or BGE Semantic Embeddings → Cosine Similarity + Genre Similarity → Multi-Anime Taste Profile → Recommendation Ranking and Filtering → Flask REST API → Docker → Render
+Raw CSV → Pandas Cleaning → Cleaned CSV → SQLite/SQL → TF-IDF or BGE Semantic Embeddings → Cosine Similarity + Genre Similarity → Multi-Anime Taste Profile → Ranking → Franchise Deduplication (Relationship Data + Title Heuristics) → Optional User Filters → Flask REST API → Docker → Render
 
 ## What I've Built
 
@@ -44,10 +44,20 @@ Raw CSV → Pandas Cleaning → Cleaned CSV → SQLite/SQL → TF-IDF or BGE Sem
 - Added automated tests and fixed a NumPy serialization issue affecting JSON responses.
 - Completed a manual evaluation of 25 semantic recommendations, achieving 3.58/5.
 
+### Stage 5 — User Filters and Relationship-Based Franchise Filtering
+- Added five optional recommendation filters: `type_filter`, `min_rating`, `max_episodes`, `genre_filter`, and `exclude_genres`.
+- Supports selecting a format (such as TV or Movie), setting a minimum rating or maximum episode count, requiring a genre, and excluding unwanted genres.
+- Applies filters together while retaining TF-IDF or semantic scoring and the multi-anime taste profile.
+- Added `data/cleaned/franchise_relationships.json`, built from anime relationship URLs in the [anime-offline-database](https://github.com/manami-project/anime-offline-database), and matched the data to anime IDs.
+- Uses overlapping related-anime links alongside existing title-based heuristics to reduce recommendations from the same franchise, both relative to liked anime and within the results. This is a heuristic, not a guaranteed franchise identifier.
+- Connected all five optional filters to the Flask `/recommend` endpoint and added validation for incorrect types and invalid values.
+- Verified a five-filter request both directly and through Flask, plus optional-filter behavior and seven invalid-input cases.
+- Added franchise and excluded-genre regression tests; the full pytest suite passed locally (26/26 on November 26, 2026).
+
 ### API, Testing, and Deployment
 - Built a Flask REST API with JSON input validation and error handling.
 - Added support for selecting either TF-IDF or semantic recommendation mode.
-- Developed a pytest suite with 20 passing tests covering recommendation logic and API behavior.
+- Developed a pytest suite with 26 passing tests covering recommendation logic and API behavior (last local run: November 26, 2026).
 - Containerized the application with Docker.
 - Deployed an earlier TF-IDF-based API version on Render.
 - Tested Gunicorn as the production application server.
@@ -70,8 +80,9 @@ Additionally, franchise filtering changed between stages, so the difference cann
 
 ### Known Limitations
 
-- Title-based franchise filtering does not reliably identify every related anime.
-- Multiple recommendations from the same franchise can appear in the same result set.
+- Franchise detection uses relationship-link overlap and title heuristics. It can still miss genuinely related anime or reject unrelated ones; wider accuracy testing is needed.
+- The relationship-map builder currently uses a local download path and needs to be made portable for reproducibility.
+- Stage 5 filters and relationship-based deduplication have been tested locally but have not been confirmed on the live Render deployment.
 - Semantic similarity sometimes identifies broad story themes without producing the most relevant recommendations.
 - The evaluation uses a small sample and subjective human ratings.
 - Historical benchmark scores require additional verification for strict methodological consistency.
@@ -100,13 +111,9 @@ These limitations will guide future improvements.
 
 ## Current Focus
 
-Stage 4's implementation and evaluation are complete, with 20 automated tests passing locally.
+Stages 1–5 are implemented locally. MediaMatch AI supports TF-IDF and BGE-based semantic recommendations, multi-anime taste profiles, relationship-assisted franchise filtering, and five optional user filters through the Flask API. TF-IDF remains the default.
 
-MediaMatch AI now supports traditional TF-IDF recommendations and transformer-based semantic recommendations. Both approaches combine synopsis similarity with genre information and can build personalized taste profiles from multiple liked anime.
-
-The local Flask API supports selecting either recommendation mode. TF-IDF remains the default for backward compatibility.
-
-The next development stage focuses on user-controlled recommendation filters, including anime format, minimum rating, episode length, genres, and exclusions.
+The latest full local test run passed 26/26 tests on November 26, 2026. The next implementation focus is Stage 6: storing watched, liked, and disliked anime for persistent personalization. Broader franchise accuracy checks, deployment verification, and permanent API filter-validation regression tests are still needed.
 
 ## Running MediaMatch
 
@@ -186,6 +193,16 @@ curl -X POST http://127.0.0.1:5001/recommend \
 -d '{"liked_titles":["Naruto","Death Note"],"similarity_method":"semantic"}'
 ```
 
+#### Recommendations With Optional Filters
+
+```bash
+curl -X POST http://127.0.0.1:5001/recommend \
+-H "Content-Type: application/json" \
+-d '{"liked_titles":["Naruto"],"type_filter":"TV","min_rating":7.0,"max_episodes":26,"genre_filter":"Action","exclude_genres":["Horror","Romance"]}'
+```
+
+All five filters are optional and can be combined. `type_filter` and `genre_filter` are strings, `min_rating` is a number from 0 to 10, `max_episodes` is a positive integer, and `exclude_genres` is a list of nonempty strings. Invalid filter inputs return HTTP 400.
+
 The `similarity_method` field accepts `"tfidf"` or `"semantic"`.
 
 If omitted, the API defaults to `"tfidf"`.
@@ -198,7 +215,7 @@ Invalid recommendation methods return HTTP 400. Unknown anime titles return HTTP
 python3 -m pytest -q
 ```
 
-Latest local result: 20 tests passed.
+Latest local result: 26 tests passed in 16.88 seconds (November 26, 2026).
 
 ### Live Deployment
 
@@ -210,13 +227,13 @@ Endpoint:
 
 `POST /recommend`
 
-The deployed version was previously verified using TF-IDF recommendations. Stage 4 semantic functionality has been verified locally and requires deployment of the updated code and embeddings before it can be considered live.
+The deployed version was previously verified using TF-IDF recommendations. The current Stage 4 semantic and Stage 5 filtering/franchise changes are verified locally; their availability on Render has not yet been confirmed. Deployment should be retested after publishing the updated code and required data files.
 
 ## Future Direction
 
 Planned development stages include:
 
-- User-controlled filters for anime format, rating, episode length, genres, and exclusions.
+- More robust franchise matching, false-positive checks, and filter edge-case testing.
 - Stored viewing history, likes, and dislikes for persistent personalization.
 - Natural-language recommendation requests.
 - A web interface for browsing, search, filters, and personalized recommendations.
