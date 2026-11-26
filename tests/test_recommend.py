@@ -61,3 +61,40 @@ def test_semantic_code_geass_filter():
     assert len(results) == 5
     for anime_dict in results:
         assert "code geass" not in anime_dict["title"].lower()
+
+def test_tv_type_filter():
+    results = recommend_from_likes(['Naruto'], type_filter='TV')
+    for anime_dict in results:
+        assert anime_dict["type"] == "TV"
+    assert len(results) == 5
+
+def test_min_rating_filter():
+    results = recommend_from_likes(['Naruto'], min_rating=8.0)
+    for anime_dict in results:
+        assert anime_dict["score"] >= 8.0
+    assert len(results) == 5
+
+def test_max_episodes_filter():
+    results = recommend_from_likes(["Naruto"], max_episodes=24)
+    for anime_dict in results:
+        assert anime_dict["episodes"] <= 24
+    assert len(results) == 5
+
+def test_genre_filter():
+    results = recommend_from_likes(["Naruto"], genre_filter="Action")
+    for anime_dict in results:
+        assert "Action" in anime_dict["genres"]
+    assert len(results) == 5
+
+def test_naruto_franchise_filter():
+    results = recommend_from_likes(["Naruto"])
+    for anime_dict in results:
+        assert "boruto" not in anime_dict["title"].lower()
+    assert len(results) == 5
+
+def test_exclude_genres():
+    results = recommend_from_likes(["Naruto"], exclude_genres = ["Horror", "Romance"])
+    for anime_dict in results:
+        assert "horror" not in anime_dict["genres"].lower()
+        assert "romance" not in anime_dict["genres"].lower()
+    assert len(results) == 5

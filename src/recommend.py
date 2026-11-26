@@ -1,13 +1,16 @@
 import string
 
+import json
+
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-# Load cleaned anime data
 df = pd.read_csv("data/cleaned/anime_with_metadata.csv")
 
-# Turn anime synopses into numerical vectors
+with open("data/cleaned/franchise_relationships.json", "r") as file:
+    relationship_links = json.load(file)
+
 vectorizer = TfidfVectorizer(stop_words="english")
 
 anime_vectors = vectorizer.fit_transform(df["synopsis"])
@@ -22,6 +25,18 @@ def clean_title(title):
     title = title.split()
     return title
 
+def title_word_pairs(title):
+    words = clean_title(title)
+    pairs = set()
+    for i in range(len(words) - 1):
+        pair = f"{words[i]} {words[i + 1]}"
+        pairs.add(pair)
+    return pairs
+
+def shared_anime_relationships(id1, id2):
+    id1_set = set(relationship_links.get(str(id1), []))
+    id2_set = set(relationship_links.get(str(id2), []))
+    return id1_set.intersection(id2_set)
 
 def title_similarity(title1, title2):
     new_title1 = clean_title(title1)
@@ -124,7 +139,7 @@ def recommend_anime(title):
     return recommendations
 
 
-def recommend_from_likes(liked_titles, similarity_method="tfidf"):
+def recommend_from_likes(liked_titles, similarity_method="tfidf", type_filter = None, min_rating=None, max_episodes = None, genre_filter = None, exclude_genres = None):
     liked_indices = []
 
     for title in liked_titles:
@@ -210,20 +225,51 @@ def recommend_from_likes(liked_titles, similarity_method="tfidf"):
     similar_indices = sorted_indices[::-1]
 
     recommendations = []
+    selected_titles = []
+    selected_ids = []
 
     for index in similar_indices:
         if index in liked_indices:
             continue
 
         candidate_title = df.iloc[index]["title"]
+        candidate_id = df.iloc[index]["anime_id"]
 
         same_franchise = False
+
+        for liked_index in liked_indices:
+            liked_id = df.iloc[liked_index]["anime_id"]
+            relationship = shared_anime_relationships(liked_id, candidate_id)
+
+            if relationship != set():
+                same_franchise = True
+                break
 
         for title in liked_titles:
             if title.lower() in candidate_title.lower() or title_similarity(title, candidate_title) >= 30:
                 same_franchise = True
                 break
         if same_franchise == True:
+            continue
+
+        duplicate_franchise = False
+        candidate_pairs = title_word_pairs(candidate_title)
+
+        for selected_title in selected_titles:
+            selected_pairs = title_word_pairs(selected_title)
+            shared_pairs = candidate_pairs.intersection(selected_pairs)
+
+            if title_similarity(candidate_title, selected_title) >= 30 or len(shared_pairs) >= 1:
+                duplicate_franchise = True
+                break
+
+        for selected_id in selected_ids:
+            shared = shared_anime_relationships(candidate_id, selected_id)
+            if shared != set():
+                duplicate_franchise = True
+                break
+
+        if duplicate_franchise:
             continue
 
         eng_title = df.iloc[index]["titleEn"]
@@ -234,8 +280,33 @@ def recommend_from_likes(liked_titles, similarity_method="tfidf"):
             display_title = eng_title
 
         anime_score = df.iloc[index]["score"]
+        if min_rating is not None and anime_score < min_rating:
+            continue
+
         anime_type = df.iloc[index]["type"]
+        if type_filter is not None and anime_type != type_filter:
+            continue
+
         anime_episodes = df.iloc[index]["episodes"]
+        if max_episodes is not None and anime_episodes > max_episodes:
+            continue
+
+        anime_genres = df.iloc[index]["genres"]
+        if genre_filter is not None:
+            cleaned_genres = [genre.strip().lower() for genre in str(anime_genres).split(",")]
+            if genre_filter.lower() not in cleaned_genres:
+                continue
+
+        if exclude_genres is not None:
+            cleaned_genres = [genre.strip().lower() for genre in str(anime_genres).split(",")]
+            has_excluded_genre = False
+            for genre in exclude_genres:
+                if genre.strip().lower() in cleaned_genres:
+                    has_excluded_genre = True
+                    break
+
+            if has_excluded_genre:
+                continue
 
         recommendation_data = {
             "title": display_title,
@@ -243,9 +314,12 @@ def recommend_from_likes(liked_titles, similarity_method="tfidf"):
             "score": anime_score,
             "type": anime_type,
             "episodes": anime_episodes,
+            "genres": anime_genres
         }
 
         recommendations.append(recommendation_data)
+        selected_titles.append(candidate_title)
+        selected_ids.append(candidate_id)
 
         if len(recommendations) == 5:
             break
