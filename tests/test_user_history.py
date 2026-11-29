@@ -109,3 +109,43 @@ def test_persistence_across_calls(tmp_path):
 def test_invalid_input(user_id, anime_id, status, tmp_path):
     with pytest.raises(ValueError):
         save_anime_status(user_id, anime_id, status, tmp_path / "history.db")
+
+
+def test_saved_likes_affect_recommendations(tmp_path):
+    from src.recommend import recommend_from_likes
+
+    test_db = tmp_path / "history.db"
+    save_anime_status("huey", 1535, "liked", test_db)
+
+    manual_results = recommend_from_likes(["Naruto", "Death Note"])
+    saved_results = recommend_from_likes(
+        ["Naruto"], user_id="huey", history_db_path=test_db
+    )
+
+    assert saved_results == manual_results
+
+
+def test_watched_and_disliked_not_recommended(tmp_path):
+    from src.recommend import df, recommend_from_likes
+
+    test_db = tmp_path / "history.db"
+    first_results = recommend_from_likes(["Naruto"])
+
+    for anime, status in [(first_results[0], "watched"), (first_results[1], "disliked")]:
+        anime_title = anime["title"]
+
+        matches = df[
+            (df["title"].str.lower() == anime_title.lower()) |
+            (df["titleEn"].fillna("").str.lower() == anime_title.lower())
+        ]
+
+        anime_id = int(matches.iloc[0]["anime_id"])
+        save_anime_status("huey", anime_id, status, test_db)
+
+    new_results = recommend_from_likes(
+        ["Naruto"], user_id="huey", history_db_path=test_db
+    )
+
+    assert len(new_results) == 5
+    assert first_results[0] not in new_results
+    assert first_results[1] not in new_results

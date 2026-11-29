@@ -1,10 +1,11 @@
-import string
-
 import json
+import string
 
 import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
+
+from src.user_history import get_user_history
 
 df = pd.read_csv("data/cleaned/anime_with_metadata.csv")
 
@@ -139,7 +140,26 @@ def recommend_anime(title):
     return recommendations
 
 
-def recommend_from_likes(liked_titles, similarity_method="tfidf", type_filter = None, min_rating=None, max_episodes = None, genre_filter = None, exclude_genres = None):
+def recommend_from_likes(liked_titles, similarity_method="tfidf", type_filter = None, min_rating=None, max_episodes = None, genre_filter = None, exclude_genres = None, user_id = None, history_db_path = None):
+    history = {"watched": [], "liked": [], "disliked": []}
+
+    if user_id is not None:
+        if history_db_path is None:
+            history = get_user_history(user_id)
+        else:
+            history = get_user_history(user_id, history_db_path)
+
+    liked_titles = list(liked_titles)
+
+    for anime_id in history["liked"]:
+        matches = df[df["anime_id"] == anime_id]
+
+        if not matches.empty:
+            saved_title = matches.iloc[0]["title"]
+
+        if saved_title.lower() not in [title.lower() for title in liked_titles]:
+            liked_titles.append(saved_title)
+
     liked_indices = []
 
     for title in liked_titles:
@@ -228,12 +248,17 @@ def recommend_from_likes(liked_titles, similarity_method="tfidf", type_filter = 
     selected_titles = []
     selected_ids = []
 
+    excluded_ids = set(history["watched"] + history["disliked"])
+
     for index in similar_indices:
         if index in liked_indices:
             continue
 
         candidate_title = df.iloc[index]["title"]
         candidate_id = df.iloc[index]["anime_id"]
+
+        if candidate_id in excluded_ids:
+            continue
 
         same_franchise = False
 
