@@ -149,3 +149,38 @@ def test_watched_and_disliked_not_recommended(tmp_path):
     assert len(new_results) == 5
     assert first_results[0] not in new_results
     assert first_results[1] not in new_results
+
+
+def test_changing_feedback_changes_results(tmp_path):
+    from src.recommend import recommend_from_likes
+
+    test_db = tmp_path / "history.db"
+
+    save_anime_status("huey", 1535, "liked", test_db)
+    liked_results = recommend_from_likes(
+        ["Naruto"], user_id="huey", history_db_path=test_db
+    )
+
+    save_anime_status("huey", 1535, "disliked", test_db)
+    disliked_results = recommend_from_likes(
+        ["Naruto"], user_id="huey", history_db_path=test_db
+    )
+
+    assert get_user_history("huey", test_db)["liked"] == []
+    assert get_user_history("huey", test_db)["disliked"] == [1535]
+    assert liked_results != disliked_results
+
+
+def test_missing_saved_anime_is_skipped(tmp_path):
+    from src.recommend import recommend_from_likes
+
+    test_db = tmp_path / "history.db"
+
+    save_anime_status("huey", 999999999, "liked", test_db)
+
+    normal_results = recommend_from_likes(["Naruto"])
+    saved_results = recommend_from_likes(
+        ["Naruto"], user_id="huey", history_db_path=test_db
+    )
+
+    assert saved_results == normal_results

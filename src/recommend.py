@@ -154,8 +154,10 @@ def recommend_from_likes(liked_titles, similarity_method="tfidf", type_filter = 
     for anime_id in history["liked"]:
         matches = df[df["anime_id"] == anime_id]
 
-        if not matches.empty:
-            saved_title = matches.iloc[0]["title"]
+        if matches.empty:
+            continue
+
+        saved_title = matches.iloc[0]["title"]
 
         if saved_title.lower() not in [title.lower() for title in liked_titles]:
             liked_titles.append(saved_title)
