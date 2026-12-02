@@ -166,7 +166,10 @@ def recommend_from_likes(liked_titles, similarity_method="tfidf", type_filter = 
 
     for title in liked_titles:
         match_mask = df["title"].str.lower() == title.lower()
-        matches = df[match_mask]
+        match_mask_En = df["titleEn"].str.lower() == title.lower()
+        combined_mask = match_mask | match_mask_En
+
+        matches = df[combined_mask]
 
         if matches.empty:
             return f"{title} not found"
