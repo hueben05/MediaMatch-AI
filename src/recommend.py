@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
+from src.natural_language import model
 from src.user_history import get_user_history
 
 df = pd.read_csv("data/cleaned/anime_with_metadata.csv")
@@ -350,6 +351,232 @@ def recommend_from_likes(liked_titles, similarity_method="tfidf", type_filter = 
         recommendations.append(recommendation_data)
         selected_titles.append(candidate_title)
         selected_ids.append(candidate_id)
+
+        if len(recommendations) == 5:
+            break
+
+    return recommendations
+
+def recommend_combined(liked_titles=None, user_id=None, sentence=None, type_filter=None, min_rating=None, max_episodes=None, genre_filter=None, exclude_genres=None, history_db_path=None):
+    if liked_titles is None and user_id is None and sentence is None:
+        raise ValueError("Provide at least one input")
+
+    if user_id is not None:
+        if history_db_path is None:
+            history = get_user_history(user_id)
+        else:
+            history = get_user_history(user_id, history_db_path)
+    else:   
+        history = {
+            "watched": [], 
+            "liked": [], 
+            "disliked": []
+        }
+
+    exclude_ids = set(history["watched"]).union(set(history["disliked"]))
+    liked_ids = history["liked"]
+    
+    profile_indices = []
+
+    for anime_id in liked_ids:
+        matches = df[df["anime_id"] == anime_id]
+        if not matches.empty:
+            profile_indices.append(matches.index[0])
+        
+    anime_indices = []
+    if liked_titles is not None:
+        for title in liked_titles:
+            match = df["title"].str.lower() == title.lower()
+            match_En = df["titleEn"].str.lower() == title.lower()
+            combined_match = match | match_En
+
+            matches = df[combined_match]
+
+            if matches.empty:
+                return f"{title} not found"
+
+            anime_indices.append(matches.index[0])
+
+    anime_embeddings = np.load("data/cleaned/bge_embeddings.npy")
+
+    if anime_indices:
+        selected_embeddings = anime_embeddings[anime_indices]
+        anime_profile = selected_embeddings.mean(axis=0)
+        anime_scores = cosine_similarity(anime_profile.reshape(1,-1), anime_embeddings).flatten()
+    
+    if profile_indices:
+        selected_embeddings = anime_embeddings[profile_indices]
+        profile_embedding = selected_embeddings.mean(axis=0)
+        profile_scores = cosine_similarity(profile_embedding.reshape(1,-1), anime_embeddings).flatten()
+    
+
+    if not anime_indices and not profile_indices and sentence is None:
+        raise ValueError("Provide at least one usable input")
+
+    if sentence is not None:
+        if not isinstance(sentence, str) or not sentence.strip():
+            raise ValueError("Invalid written request")
+
+    # Keep our existing 70% synopsis / 30% genre scoring.
+    def add_genre_scores(similarity_scores, indices):
+        genre_counts = {}
+
+        for index in indices:
+            genres = df.iloc[index]["genres"]
+            if pd.isna(genres):
+                continue
+
+            for genre in genres.split(","):
+                genre = genre.strip().lower()
+                if genre:
+                    genre_counts[genre] = genre_counts.get(genre, 0) + 1
+
+        total = sum(genre_counts.values())
+        genre_scores = np.zeros(len(df))
+
+        if total:
+            for index, genres in enumerate(df["genres"]):
+                if pd.isna(genres):
+                    continue
+
+                candidate_genres = {
+                    genre.strip().lower() for genre in genres.split(",")
+                }
+
+                matches = sum(
+                    genre_counts.get(genre, 0)
+                    for genre in candidate_genres
+                )
+                genre_scores[index] = matches / total
+
+        return similarity_scores * 0.70 + genre_scores * 0.30
+
+    scores = {}
+
+    if anime_indices:
+        scores["anime"] = add_genre_scores(anime_scores, anime_indices)
+
+    if profile_indices:
+        scores["profile"] = add_genre_scores(profile_scores, profile_indices)
+
+    if sentence is not None:
+        from src.natural_language import model
+
+        request_embedding = model.encode([sentence])
+        request_scores = cosine_similarity(
+            request_embedding, anime_embeddings
+        ).flatten()
+        scores["request"] = request_scores
+
+    if len(scores) == 3:
+        weights = {"anime": 0.30, "profile": 0.30, "request": 0.40}
+    elif "anime" in scores and "profile" in scores:
+        weights = {"anime": 0.70, "profile": 0.30}
+    elif "anime" in scores and "request" in scores:
+        weights = {"anime": 0.60, "request": 0.40}
+    elif "profile" in scores and "request" in scores:
+        weights = {"profile": 0.60, "request": 0.40}
+    else:
+        weights = {next(iter(scores)): 1.0}
+
+    final_scores = sum(
+        scores[name] * weight
+        for name, weight in weights.items()
+    )
+
+    ranked_indices = final_scores.argsort()[::-1]
+
+    recommendations = []
+    selected_titles = []
+    selected_ids = []
+
+    seed_indices = set(anime_indices + profile_indices)
+    seed_ids = [df.iloc[i]["anime_id"] for i in seed_indices]
+    seed_titles = [df.iloc[i]["title"] for i in seed_indices]
+
+    for index in ranked_indices:
+        if index in seed_indices:
+            continue
+
+        anime = df.iloc[index]
+        anime_id = anime["anime_id"]
+        title = anime["title"]
+
+        if anime_id in exclude_ids:
+            continue
+
+        if any(
+            shared_anime_relationships(anime_id, seed_id)
+            for seed_id in seed_ids
+        ):
+            continue
+
+        if any(
+            title_similarity(title, seed) >= 30
+            or seed.lower() in title.lower()
+            for seed in seed_titles
+        ):
+            continue
+
+        if any(
+            shared_anime_relationships(anime_id, selected_id)
+            for selected_id in selected_ids
+        ):
+            continue
+
+        if any(
+            title_similarity(title, selected_title) >= 30
+            or title_word_pairs(title).intersection(
+                title_word_pairs(selected_title)
+            )
+            for selected_title in selected_titles
+        ):
+            continue
+
+        rating = anime["score"]
+        anime_type = anime["type"]
+        episodes = anime["episodes"]
+        genres = anime["genres"]
+
+        if min_rating is not None:
+            if pd.isna(rating) or rating < min_rating:
+                continue
+
+        if type_filter is not None and anime_type != type_filter:
+            continue
+
+        if max_episodes is not None:
+            if pd.isna(episodes) or episodes > max_episodes:
+                continue
+
+        genre_set = set()
+        if pd.notna(genres):
+            genre_set = {
+                genre.strip().lower() for genre in genres.split(",")
+            }
+
+        if genre_filter is not None:
+            if genre_filter.lower() not in genre_set:
+                continue
+
+        if exclude_genres is not None:
+            if any(genre.lower() in genre_set for genre in exclude_genres):
+                continue
+
+        english_title = anime["titleEn"]
+        display_title = title if pd.isna(english_title) else english_title
+
+        recommendations.append({
+            "title": display_title,
+            "similarity": round(float(final_scores[index]), 3),
+            "score": float(rating) if pd.notna(rating) else None,
+            "type": anime_type,
+            "episodes": int(episodes) if pd.notna(episodes) else None,
+            "genres": genres if pd.notna(genres) else ""
+        })
+
+        selected_titles.append(title)
+        selected_ids.append(anime_id)
 
         if len(recommendations) == 5:
             break
