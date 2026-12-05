@@ -1,0 +1,79 @@
+
+body {
+    margin: 0;
+    background-color: #11131b;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+
+header {
+    background-color: #1d2328;
+    text-align: center;
+    padding: 40px 20px;
+}
+
+header p {
+    color: #b5c4bb;
+}
+
+main {
+    max-width: 700px;
+    margin: 30px auto;
+    padding: 0 20px;
+}
+
+form, #results {
+    background-color: #1d2328;
+    padding: 25px;
+    border-radius: 15px;
+    margin-bottom: 20px;
+}
+
+label {
+    display: block;
+    margin-bottom: 10px;
+    font-weight: bold;
+}
+
+input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    margin-bottom: 15px;
+    border: 1px solid #56645c;
+    border-radius: 8px;
+    background-color: #11131b;
+    color: white;
+    font-size: 16px;
+}
+
+button {
+    background-color: #4caa74;
+    color: #11131b;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 20px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #65c98e;
+}
+
+.anime-card {
+    background-color: #11131b;
+    border: 1px solid #34453b;
+    border-radius: 10px;
+    padding: 15px;
+    margin-top: 12px;
+}
+
+.anime-card h3 {
+    color: #4caa74;
+}
+
+.error-message {
+    color: #ff8585;
+    font-weight: bold;
+}

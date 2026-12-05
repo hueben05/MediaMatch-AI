@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MediaMatch AI</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+
+<body>
+    <header>
+        <h1>Welcome to MediaMatch AI</h1>
+        <p>An Anime Recommendation Site</p>
+    </header>
+
+    <main>
+        <form id="recommend-form" action="{{ url_for('recommend_page') }}" method="POST">
+            <label for="liked-titles">Anime You Like:</label>
+            <input type="text" id="liked-titles" name="liked_titles" placeholder="Enter anime you like" required>
+            <button type="submit">Get Recommendations</button>
+        </form>
+
+        <section id="results">
+            <h2>Your Recommendations</h2>
+        
+            {% if error %}
+                <p class="error-message">{{ error }}</p>
+        
+            {% elif recommendations %}
+                {% for anime in recommendations %}
+                    <article class="anime-card">
+                        <h3>{{ anime.title }}</h3>
+                        <p>Rating: {{ anime.score }}</p>
+                        <p>Type: {{ anime.type }}</p>
+                        <p>Episodes: {{ anime.episodes }}</p>
+                        <p>Genres: {{ anime.genres }}</p>
+                    </article>
+                {% endfor %}
+        
+            {% else %}
+                <p>Your results will appear here.</p>
+            {% endif %}
+        </section>
+
+    </main>
+</body>
+
+</html>

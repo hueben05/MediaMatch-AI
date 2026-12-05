@@ -1,15 +1,30 @@
+import math
 import os
 
-import math
+from flask import Flask, render_template, request
 
-from flask import Flask, request
-
-from src.recommend import recommend_from_likes
+from src.recommend import recommend_from_likes, recommend_combined
 
 app = Flask(__name__)
 
-@app.route("/recommend", methods = ["POST"])
+@app.route("/")
+def home():
+    return render_template("index.html")
 
+
+@app.route("/recommend-page", methods=["POST"])
+def recommend_page():
+    data = request.form.get("liked_titles", "")
+    anime_title_list = [title.strip() for title in data.split(",") if title.strip()]
+    if not anime_title_list:
+        return render_template("index.html", error="Please enter at least one anime.")
+    results = recommend_combined(liked_titles=anime_title_list)
+    if isinstance(results, str):
+        return render_template("index.html", error=results)
+    return render_template("index.html", recommendations=results)
+
+
+@app.route("/recommend", methods = ["POST"])
 def recommend():
     data = request.get_json(silent=True)
     if not isinstance(data,dict):
