@@ -5,7 +5,6 @@ import numpy as np
 import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-from src.natural_language import model
 from src.user_history import get_user_history
 
 df = pd.read_csv("data/cleaned/anime_with_metadata.csv")
