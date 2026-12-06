@@ -7,7 +7,6 @@
     <title>MediaMatch AI</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<script src="{{ url_for('static', filename='app.js') }}"></script>
 
 <body>
     <header>
@@ -18,16 +17,40 @@
     <main>
         <form id="recommend-form" action="{{ url_for('recommend_page') }}" method="POST">
             <label for="liked-titles">Anime You Like:</label>
-            <input type="text" id="liked-titles" name="liked_titles" placeholder="Enter anime you like" required>
+            <input type="text" id="liked-titles" name="liked_titles" placeholder="Enter anime you like">
+            <label for="sentence">Describe what you want:</label>
+            <textarea id="sentence" name="sentence" placeholder="A dark mystery anime with a clever main character"></textarea>
+            <label for="type-filter">Anime Type:</label>
+            <select id="type-filter" name="type_filter">
+                <option value="">Any Type</option>
+                <option value="TV">TV Series</option>
+                <option value="Movie">Movie</option>
+                <option value="OVA">OVA</option>
+                <option value="ONA">ONA</option>
+                <option value="Special">Special</option>
+            </select>
+
+            <label for="min-rating">Minimum Rating:</label>
+            <input type="number" id="min-rating" name="min_rating" min="0" max="10" step="0.1" placeholder="Example: 7.5">
+
+            <label for="max-episodes">Maximum Episodes:</label>
+            <input type="number" id="max-episodes" name="max_episodes" min="1" placeholder="Example: 24">
+
+            <label for="genre-filter">Include Genre:</label>
+            <input type="text" id="genre-filter" name="genre_filter" placeholder="Example: Action">
+
+            <label for="exclude-genres">Exclude Genres:</label>
+            <input type="text" id="exclude-genres" name="exclude_genres" placeholder="Example: Romance, Comedy">
+
             <button type="submit">Get Recommendations</button>
         </form>
 
         <section id="results">
             <h2>Your Recommendations</h2>
-        
+
             {% if error %}
                 <p class="error-message">{{ error }}</p>
-        
+
             {% elif recommendations %}
                 {% for anime in recommendations %}
                     <article class="anime-card">
@@ -38,7 +61,7 @@
                         <p>Genres: {{ anime.genres }}</p>
                     </article>
                 {% endfor %}
-        
+
             {% else %}
                 <p>Your results will appear here.</p>
             {% endif %}
